@@ -1,0 +1,100 @@
+"""Command-line interface: python3 -m agent_diagnosis <command> ..."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from .indexer import SUPPORTED_SUFFIXES, IndexBuildError, build_index, write_index
+from .verifier import VerifyInputError, check_output_path, verify_files, write_report
+
+EXIT_OK = 0
+EXIT_FILE_ERRORS = 1  # index written, but some files could not be indexed
+EXIT_USAGE = 2
+
+
+def _cmd_index(args: argparse.Namespace) -> int:
+    try:
+        index = build_index(args.incident_dir)
+        out = write_index(index, args.output, args.incident_dir)
+    except IndexBuildError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+
+    for err in index["errors"]:
+        print(f"error: {err['path']}: {err['error']}: {err['detail']}", file=sys.stderr)
+    for skip in index["skipped"]:
+        print(f"skipped: {skip['path']}: {skip['reason']}", file=sys.stderr)
+
+    t = index["totals"]
+    print(
+        f"indexed {t['files_indexed']} file(s), {t['lines_indexed']} line(s), "
+        f"{t['bytes_indexed']} byte(s); skipped {t['files_skipped']}; "
+        f"errors {t['files_with_errors']} -> {out}"
+    )
+    return EXIT_FILE_ERRORS if index["errors"] else EXIT_OK
+
+
+# verify exit codes
+EXIT_ALL_MATCH = 0
+EXIT_SOME_FAILED = 1
+EXIT_BAD_INPUT = 2
+EXIT_NO_CITATIONS = 3
+
+
+def _cmd_verify(args: argparse.Namespace) -> int:
+    try:
+        report, index = verify_files(args.index, args.citations)
+        check_output_path(args.output, index, args.index, args.citations)
+        out = write_report(report, args.output)
+    except VerifyInputError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_BAD_INPUT
+
+    s = report["summary"]
+    if report["status"] == "no_citations":
+        print(f"no citations: the citations list is empty -> {out}")
+        return EXIT_NO_CITATIONS
+    for r in report["results"]:
+        if not r["quote_match"]:
+            print(f"FAIL [{r['position']}] id={r['id']!r}: {r['status']}: {r['reason']}")
+    print(f"quote match: {s['matched']}/{s['total']} citation(s) matched, "
+          f"{s['failed']} failed -> {out}")
+    return EXIT_ALL_MATCH if s["failed"] == 0 else EXIT_SOME_FAILED
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python3 -m agent_diagnosis")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser(
+        "index",
+        help="index an incident directory's evidence files",
+        description=(
+            "Record each evidence file's path, SHA-256, size, and 1-based lines. "
+            f"Supported types: {', '.join(SUPPORTED_SUFFIXES)}. Symbolic links are skipped."
+        ),
+    )
+    p.add_argument("incident_dir", help="directory containing the incident's evidence")
+    p.add_argument("--output", "-o", required=True, help="path of the JSON index to write")
+    p.set_defaults(func=_cmd_index)
+
+    v = sub.add_parser(
+        "verify",
+        help="quote-match citations against an evidence index",
+        description=(
+            "Check that each citation's quote occurs verbatim in the cited lines of the "
+            "indexed source. This does not judge whether the quote supports a claim. "
+            "Exit codes: 0 all matched, 1 some failed, 2 unusable input, 3 no citations."
+        ),
+    )
+    v.add_argument("index", help="index JSON written by the 'index' command")
+    v.add_argument("citations", help="JSON object with a 'citations' list")
+    v.add_argument("--output", "-o", required=True, help="path of the JSON report to write")
+    v.set_defaults(func=_cmd_verify)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return args.func(args)
