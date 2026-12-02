@@ -6,6 +6,10 @@ import argparse
 import sys
 
 from .indexer import SUPPORTED_SUFFIXES, IndexBuildError, build_index, write_index
+from .config import (ENV_MAX_OUTPUT_TOKENS, ENV_MAX_PROMPT_CHARS, ENV_MODEL, ENV_MODEL_FALLBACK,
+                     ENV_REQUEST_BUDGET, load_config)
+from .diagnose import run_diagnose
+from .review import run_review
 from .verifier import VerifyInputError, check_output_path, verify_files, write_report
 
 EXIT_OK = 0
@@ -92,7 +96,70 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("citations", help="JSON object with a 'citations' list")
     v.add_argument("--output", "-o", required=True, help="path of the JSON report to write")
     v.set_defaults(func=_cmd_verify)
+
+    d = sub.add_parser(
+        "diagnose",
+        help="generate an evidence-cited diagnosis with one model request",
+        description=(
+            "Build a prompt from an evidence index, make one request to the course model API, "
+            "validate the structured diagnosis, quote-match its citations, and write a Markdown "
+            "report. --dry-run prepares the prompt without any network request. Exit codes: "
+            "0 ok, 1 citation failures, 2 rejected before sending (input, configuration, size, "
+            "budget), 3 unusable model response, 4 API request failed."
+        ),
+    )
+    d.add_argument("index", help="index JSON written by the 'index' command")
+    _add_request_options(d)
+    d.set_defaults(func=_cmd_diagnose)
+
+    r = sub.add_parser(
+        "review",
+        help="AI evidence review of an existing diagnosis, with one model request",
+        description=(
+            "Judge every field of an existing diagnosis against the indexed evidence with one "
+            "model request, quote-match the reviewer's citations, and write an annotated "
+            "report. The diagnosis directory is only read. --dry-run makes no network "
+            "request. Exit codes: 0 every field reviewed and every reviewer citation matched "
+            "(this says nothing about diagnostic correctness), 1 unresolved fields or citation "
+            "failures, 2 rejected before sending, 3 unusable response, 4 API request failed."
+        ),
+    )
+    r.add_argument("index", help="index JSON the diagnosis was generated from")
+    r.add_argument("diagnosis_dir", help="output directory of a diagnose run (read only)")
+    _add_request_options(r)
+    r.set_defaults(func=_cmd_review)
     return parser
+
+
+def _add_request_options(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--output-dir", required=True, help="directory for the run's outputs")
+    p.add_argument("--dry-run", action="store_true",
+                   help="prepare and measure the prompt; make no API request")
+    p.add_argument("--overwrite", action="store_true",
+                   help="replace results already in --output-dir")
+    p.add_argument("--model", help=f"model id (default: ${ENV_MODEL} or ${ENV_MODEL_FALLBACK})")
+    p.add_argument("--max-prompt-chars", type=int, help=f"default: ${ENV_MAX_PROMPT_CHARS}")
+    p.add_argument("--max-output-tokens", type=int, help=f"default: ${ENV_MAX_OUTPUT_TOKENS}")
+    p.add_argument("--request-budget", type=int, help=f"default: ${ENV_REQUEST_BUDGET}")
+    p.add_argument("--timeout-s", type=float, help="request timeout (default: 300)")
+
+
+def _config_from_args(args: argparse.Namespace):
+    return load_config(
+        model=args.model, max_prompt_chars=args.max_prompt_chars,
+        max_output_tokens=args.max_output_tokens, request_budget=args.request_budget,
+        timeout_s=args.timeout_s,
+    )
+
+
+def _cmd_diagnose(args: argparse.Namespace) -> int:
+    return run_diagnose(args.index, args.output_dir, dry_run=args.dry_run,
+                        config=_config_from_args(args), overwrite=args.overwrite)
+
+
+def _cmd_review(args: argparse.Namespace) -> int:
+    return run_review(args.index, args.diagnosis_dir, args.output_dir, dry_run=args.dry_run,
+                      config=_config_from_args(args), overwrite=args.overwrite)
 
 
 def main(argv: list[str] | None = None) -> int:
