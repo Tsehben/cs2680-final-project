@@ -1,0 +1,8 @@
+SYNTHETIC DEMO DATA: invented for this example; not output from a real evaluation.
+tests/test_settings.py::test_defaults PASSED
+tests/test_settings.py::test_repr FAILED
+    assert repr(settings) == expected
+E   assert "Settings(level='strict')" == "Settings(mode='strict')"
+E     - Settings(mode='strict')
+E     + Settings(level='strict')
+1 failed, 11 passed in 0.04s

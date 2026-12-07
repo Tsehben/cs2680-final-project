@@ -1,0 +1,32 @@
+{
+  "note": "SYNTHETIC DEMO: invented citations for the invented incident in incident/. Run: python3 -m agent_diagnosis demo",
+  "citations": [
+    {
+      "id": "c1",
+      "claim": "The evaluation expected mode='strict' but the patch produced level='strict'.",
+      "expect": "match",
+      "source": "SYNTHETIC-eval.log",
+      "line_start": 5,
+      "line_end": 5,
+      "quote": "E   assert \"Settings(level='strict')\" == \"Settings(mode='strict')\""
+    },
+    {
+      "id": "c2",
+      "claim": "The same fact, but the quote abbreviates the diff lines with '...'.",
+      "expect": "rejected",
+      "source": "SYNTHETIC-eval.log",
+      "line_start": 6,
+      "line_end": 7,
+      "quote": "E     - ... mode=...\nE     + ... level=..."
+    },
+    {
+      "id": "c3",
+      "claim": "WRONG CLAIM: the evaluation expected level='strict'. The quote is exact, so quote match passes it anyway.",
+      "expect": "match",
+      "source": "SYNTHETIC-eval.log",
+      "line_start": 5,
+      "line_end": 5,
+      "quote": "Settings(level='strict')"
+    }
+  ]
+}

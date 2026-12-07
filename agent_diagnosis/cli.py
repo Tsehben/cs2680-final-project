@@ -8,6 +8,7 @@ import sys
 from .indexer import SUPPORTED_SUFFIXES, IndexBuildError, build_index, write_index
 from .config import (ENV_MAX_OUTPUT_TOKENS, ENV_MAX_PROMPT_CHARS, ENV_MODEL, ENV_MODEL_FALLBACK,
                      ENV_REQUEST_BUDGET, load_config)
+from .demo import DEFAULT_DIR as DEFAULT_DEMO_DIR, run_demo
 from .diagnose import run_diagnose
 from .direct import run_direct
 from .preflight import PreflightInputError, run_preflight
@@ -70,6 +71,10 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     return EXIT_ALL_MATCH if s["failed"] == 0 else EXIT_SOME_FAILED
 
 
+def _cmd_demo(args: argparse.Namespace) -> int:
+    return run_demo(args.example_dir or DEFAULT_DEMO_DIR)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python3 -m agent_diagnosis")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -103,6 +108,20 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("citations", help="JSON object with a 'citations' list")
     v.add_argument("--output", "-o", required=True, help="path of the JSON report to write")
     v.set_defaults(func=_cmd_verify)
+
+    m = sub.add_parser(
+        "demo",
+        help="offline quote-match demo on a small synthetic incident",
+        description=(
+            "Index examples/synthetic-demo/incident in memory and quote-match the citations "
+            "in examples/synthetic-demo/citations.json. All demo data is invented. No network "
+            "access; no files written. Exit codes: 0 results as expected, 1 unexpected "
+            "result, 2 unusable demo files."
+        ),
+    )
+    m.add_argument("--example-dir", default=None,
+                   help="alternative demo directory with incident/ and citations.json")
+    m.set_defaults(func=_cmd_demo)
 
     d = sub.add_parser(
         "diagnose",

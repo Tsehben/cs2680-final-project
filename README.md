@@ -2,6 +2,22 @@
 
 A CS2680 final project that uses logs, traces, and configuration files to explain why a coding-agent run failed. Each report cites its evidence and identifies what remains uncertain.
 
+## Quick demo (offline, synthetic data)
+
+```sh
+python3 -m agent_diagnosis demo
+```
+
+This runs the citation checker on a small **synthetic** incident in [examples/synthetic-demo/](examples/synthetic-demo/). Every file there is invented and labeled `SYNTHETIC`. The command makes no API request, needs no key, and writes no files. It prints three citations:
+
+- `c1` quotes the evaluation log exactly: **MATCH**.
+- `c2` makes the same claim but abbreviates the quoted lines with `...`: **REJECTED** (`quote_not_found`).
+- `c3` quotes the log exactly but attaches a claim the line contradicts: **MATCH**. Quote match checks the words, not the reasoning.
+
+Exit code `0` means all three results came out as listed.
+
+Results from the two-case pilot are in [docs/PILOT_RESULTS.md](docs/PILOT_RESULTS.md).
+
 ## Usage
 
 Requires Python 3.9+ (standard library only). Run from the repository root.

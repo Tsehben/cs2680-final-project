@@ -1,0 +1,6 @@
+{"event": "note", "text": "SYNTHETIC DEMO DATA: invented for this example; not a real agent run"}
+{"event": "tool_call", "iteration": 1, "tool_name": "read_file", "arguments": {"path": "tests/test_settings.py"}}
+{"event": "tool_result", "iteration": 1, "result": "expected = \"Settings(level='strict')\""}
+{"event": "tool_call", "iteration": 2, "tool_name": "edit_file", "arguments": {"path": "settings.py"}}
+{"event": "tool_result", "iteration": 3, "result": "12 passed in 0.03s"}
+{"event": "run_end", "reason": "done", "num_iterations": 3}
