@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Can You Trust a Coding-Agent Diagnosis?</title>
+<!--
+  Editable source for docs/poster/poster.pdf: one landscape page, 36 in x 24 in.
+  Re-render: see docs/poster/README.md.
+  Numbers: docs/PILOT_RESULTS.md. Evidence excerpts are verbatim; [...] marks removed text.
+  Grayscale: the patch side uses a solid border, the test side a dashed border.
+-->
+<style>
+  @page { size: 36in 24in; margin: 0; }
+  :root {
+    --ink: #14191f;
+    --muted: #4a5563;
+    --rule: #b9c2cc;
+    --panel: #f2f4f7;
+    --accent: #184e77;
+    --patch: #8a3a00;   --patch-bg: #fbe8da;
+    --test: #155d33;    --test-bg: #def0e4;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #fff; color: var(--ink); }
+  body {
+    width: 36in; height: 24in; overflow: hidden; position: relative;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 27pt; line-height: 1.28;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .mono, code { font-family: Menlo, "SF Mono", Consolas, monospace; }
+  code { font-size: 0.88em; }
+  p { margin: 0 0 0.12in; }
+
+  /* ---------- header ---------- */
+  header { position: absolute; left: 0.75in; right: 0.75in; top: 0.5in; height: 2.1in;
+           border-bottom: 5px solid var(--accent); }
+  h1 { font-size: 76pt; line-height: 1.04; margin: 0; letter-spacing: -0.01em; }
+  .byline { font-size: 34pt; margin-top: 0.16in; color: var(--muted); }
+  .byline b { color: var(--ink); }
+
+  /* ---------- body grid ---------- */
+  main { position: absolute; left: 0.75in; right: 0.75in; top: 2.9in; bottom: 0.85in;
+         display: grid; grid-template-columns: 6.5in 18.1in 8.9in; gap: 0.5in; }
+  .col { display: flex; flex-direction: column; gap: 0.3in; min-height: 0; }
+  section { background: var(--panel); border-radius: 0.14in; padding: 0.26in 0.32in; }
+  h2 { font-size: 42pt; line-height: 1.08; color: var(--accent); margin: 0 0 0.12in; }
+
+  /* left column */
+  ol.steps { list-style: none; margin: 0 0 0.1in; padding: 0; }
+  ol.steps li { display: grid; grid-template-columns: 0.62in 1fr; gap: 0.12in; margin: 0 0 0.16in; align-items: start; }
+  ol.steps .n { width: 0.56in; height: 0.56in; border-radius: 50%; background: var(--accent); color: #fff;
+                font-weight: 800; font-size: 28pt; display: flex; align-items: center; justify-content: center; }
+  ol.steps b { font-family: Menlo, monospace; }
+  .col.left p, .col.left li { font-size: 28.5pt; line-height: 1.26; }
+  .col.left section { padding: 0.26in 0.32in; }
+  .gap { background: #fff; border: 5px solid var(--accent); }
+  .gap, .demo { margin-top: auto; }
+  .col.left .gap p { font-size: 33pt; font-weight: 700; line-height: 1.25; margin: 0; }
+
+  /* ---------- central figure ---------- */
+  .figure { background: #fff; border: 4px solid var(--rule); border-radius: 0.16in; padding: 0.3in 0.36in;
+            display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
+  .figure h2 { font-size: 46pt; margin: 0; }
+  .figure .sub { font-size: 28pt; color: var(--muted); margin-top: 0.04in; }
+
+  .assert { display: flex; justify-content: center; align-items: flex-start; gap: 0.32in;
+            font-family: Menlo, monospace; font-size: 58pt; font-weight: 700; }
+  .assert .tok { display: flex; flex-direction: column; align-items: center; }
+  .assert .tag { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 25pt; font-weight: 700;
+                 margin-top: 0.08in; padding: 0.02in 0.14in; border-radius: 0.08in; }
+  .tok.p .code { border-bottom: 8px solid var(--patch); }
+  .tok.t .code { border-bottom: 8px dashed var(--test); }
+  .tok.p .tag { background: var(--patch-bg); color: var(--patch); border: 3px solid var(--patch); }
+  .tok.t .tag { background: var(--test-bg); color: var(--test); border: 3px dashed var(--test); }
+  .src { font-size: 23pt; color: var(--muted); }
+  .center { text-align: center; }
+
+  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 0.36in; }
+  .panel { border-radius: 0.14in; padding: 0.22in 0.3in 0.24in; }
+  .panel.p { background: var(--patch-bg); border: 7px solid var(--patch); }
+  .panel.t { background: var(--test-bg); border: 7px dashed var(--test); }
+  .panel .label { font-size: 32pt; font-weight: 800; letter-spacing: 0.01em; line-height: 1.15; min-height: 2.3em; }
+  .panel.p .label { color: var(--patch); }
+  .panel.t .label { color: var(--test); }
+  .big { font-family: Menlo, monospace; font-weight: 700; line-height: 1.08; margin: 0.12in 0 0.14in; }
+  .big .k { display: block; font-size: 100pt; }
+  .big .v { display: block; font-size: 58pt; }
+  .panel .from { font-size: 23pt; line-height: 1.3; }
+  .panel .from code { font-size: 21pt; background: rgba(255,255,255,0.7); padding: 0 0.05in; }
+
+  .line49 { font-family: Menlo, monospace; font-size: 23.5pt; background: var(--panel); border-radius: 0.1in;
+            padding: 0.14in 0.2in; white-space: pre; }
+  .line49 .p { border-bottom: 5px solid var(--patch); }
+  .line49 .t { border-bottom: 5px dashed var(--test); }
+  .el { color: var(--muted); }
+
+  .misread { display: grid; grid-template-columns: 1fr 1fr; gap: 0.36in; }
+  .misread .box { background: var(--panel); border-radius: 0.14in; padding: 0.2in 0.28in; }
+  .misread .lab { font-size: 27pt; font-weight: 800; margin-bottom: 0.08in; }
+  .misread blockquote { margin: 0 0 0.08in; font-size: 28pt; line-height: 1.3; }
+  .misread .wrong { border-left: 10px solid var(--ink); padding-left: 0.2in; }
+  .verdict { font-size: 33pt; font-weight: 800; text-align: center; }
+
+  /* ---------- right column ---------- */
+  .stat { display: block; }
+  .stat .num { display: block; font-size: 104pt; font-weight: 800; color: var(--accent); line-height: 1; white-space: nowrap; }
+  .stat .txt { display: block; font-size: 30pt; font-weight: 700; line-height: 1.2; margin-top: 0.08in; }
+  .dots { display: grid; grid-template-columns: 2.4in 1fr auto; align-items: center; gap: 0.08in 0.14in; margin: 0.16in 0 0.12in; font-size: 27pt; }
+  .dots .row { display: flex; gap: 0.07in; }
+  .dots i { display: block; width: 0.3in; height: 0.3in; border-radius: 0.05in; border: 4px solid var(--accent); }
+  .dots i.on { background: var(--accent); }
+  .dots .frac { font-weight: 800; }
+  .key2 { font-size: 21pt; color: var(--muted); display: flex; gap: 0.3in; align-items: center; flex-wrap: wrap; }
+  .key2 i { display: inline-block; width: 0.24in; height: 0.24in; border-radius: 0.04in; border: 4px solid var(--accent); vertical-align: -0.03in; margin-right: 0.06in; }
+  .key2 i.on { background: var(--accent); }
+  .still { font-size: 30pt; font-weight: 800; margin: 0.12in 0 0; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 22pt; line-height: 1.22; background: #fff; }
+  th, td { border-bottom: 2px solid var(--rule); padding: 0.07in 0.09in; text-align: left; vertical-align: top; }
+  th { background: var(--accent); color: #fff; }
+  td:first-child { font-weight: 700; width: 1.75in; }
+  .sc { font-weight: 800; white-space: nowrap; }
+  .note { font-size: 20pt; color: var(--muted); margin-top: 0.1in; }
+
+  .scope p { font-size: 25pt; }
+  .scope p:last-child { margin: 0; }
+  .demo { background: #fff; border: 5px solid var(--ink); }
+  .demo .cmd { font-family: Menlo, monospace; font-size: 25pt; font-weight: 700; background: var(--panel);
+               padding: 0.08in 0.14in; border-radius: 0.08in; display: inline-block; margin: 0.04in 0 0.1in; }
+  .demo p { font-size: 25pt; margin: 0; }
+
+  footer { position: absolute; left: 0.75in; right: 0.75in; bottom: 0.35in; font-size: 19pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Can You Trust a Coding-Agent Diagnosis That Cites the Log?</h1>
+  <div class="byline"><b>Ebenezer Tseh</b> · Harvard CS2680 Modern AI Systems · Fall 2026</div>
+</header>
+
+<main>
+  <!-- ===== Left: problem, tool, gap ===== -->
+  <div class="col left">
+    <section>
+      <h2>The problem</h2>
+      <p>When a coding agent's run fails, someone has to work out why from three files: the agent's trace, the patch it submitted, and the test output.</p>
+      <p>A model can write that explanation in seconds. But is it right?</p>
+    </section>
+
+    <section>
+      <h2>What I built</h2>
+      <ol class="steps">
+        <li><span class="n">1</span><span><b>index</b>: hash each file, number each line</span></li>
+        <li><span class="n">2</span><span><b>diagnose</b>: one model request; every claim cites file, lines and an exact quote</span></li>
+        <li><span class="n">3</span><span><b>verify</b>: check each quote against its cited lines, character for character</span></li>
+        <li><span class="n">4</span><span><b>review</b> (optional): a second request judges each claim</span></li>
+      </ol>
+      <p><b>How you use it:</b> open each cited line and confirm the claim. Quotes that fail and fields left unreviewed are marked unchecked.</p>
+    </section>
+
+    <section class="gap">
+      <p>The gap: a matching quote shows where to look. It does not show that the claim follows.</p>
+    </section>
+  </div>
+
+  <!-- ===== Center: evidence figure ===== -->
+  <div class="col">
+    <div class="figure">
+      <div>
+        <h2>One failure: which side is which?</h2>
+        <div class="sub">qutebrowser task (SWE-bench Pro). The held-out <code>test_repr</code> failed (stdout.log line 18).</div>
+      </div>
+
+      <div>
+        <div class="assert">
+          <span class="tok"><span class="code">assert</span></span>
+          <span class="tok p"><span class="code">repr(values)</span><span class="tag">patch output</span></span>
+          <span class="tok"><span class="code">==</span></span>
+          <span class="tok t"><span class="code">expected</span><span class="tag">test expectation</span></span>
+        </div>
+        <div class="src center">The failing assertion, stdout.log line 48 (test_configutils.py:76)</div>
+      </div>
+
+      <div class="panels">
+        <div class="panel p">
+          <div class="label">WHAT THE PATCH PRODUCED</div>
+          <div class="big"><span class="k">values=</span><span class="v">[…]</span></div>
+          <div class="from">Patch line 30:<br><code>values=list(self._vmap.values())</code></div>
+        </div>
+        <div class="panel t">
+          <div class="label">WHAT THE HELD-OUT TEST EXPECTED</div>
+          <div class="big"><span class="k">vmap=</span><span class="v">odict_values(…)</span></div>
+          <div class="from">Right-hand side of the same assertion,<br>stdout.log line 49</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="line49">E   assert "<span class="el">[…]</span><span class="p">, values=[ScopedValue(</span><span class="el">[…]</span>" == "<span class="el">[…]</span><span class="t">, vmap=odict_values([ScopedValue(</span><span class="el">[…]</span>"</div>
+        <div class="src">stdout.log line 49, shortened: <span class="mono">[…]</span> marks removed text (the full line is 1,087 characters). The agent's own older copy of this test expected <span class="mono">values=</span> and passed (trajectory lines 34, 134).</div>
+      </div>
+
+      <div class="misread">
+        <div class="box">
+          <div class="lab">The structured diagnosis said</div>
+          <blockquote class="wrong">"…the <code>Values.__repr__</code> method was altered to expose an internal <code>_vmap</code> dictionary…"</blockquote>
+          <div class="src">diagnosis.json, outcome.submitted_work_failure (shortened). Cites stdout.log line 49.</div>
+        </div>
+        <div class="box">
+          <div class="lab">The cited line shows</div>
+          <blockquote><code>vmap=odict_values(</code> appears only on the <b>expected</b> side. The patch's repr prints <code>values=</code>.</blockquote>
+          <div class="src">stdout.log line 49 (above); patch line 30</div>
+        </div>
+      </div>
+      <div class="verdict">The diagnosis credited the test's expectation to the patch.</div>
+    </div>
+  </div>
+
+  <!-- ===== Right: result, scope, demo ===== -->
+  <div class="col">
+    <section>
+      <h2>The measured result</h2>
+      <div class="stat"><span class="num">10 of 18</span><span class="txt">citations matched the quoted text at the cited location.</span></div>
+      <div class="dots">
+        <span>qutebrowser</span><span class="row"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span><span class="frac">7/10</span>
+        <span>cachetools</span><span class="row"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></span><span class="frac">3/8</span>
+      </div>
+      <div class="key2"><span><i class="on"></i>matched</span><span><i></i>failed (all were reformatted quotes)</span></div>
+      <p class="still">Both structured diagnoses still contained a factual error.</p>
+    </section>
+
+    <section>
+      <table>
+        <thead><tr><th>Workflow</th><th>qutebrowser</th><th>cachetools</th></tr></thead>
+        <tbody>
+          <tr><td>Direct prompt</td><td><span class="sc">2/5</span> · reversed the mismatch</td><td><span class="sc">3/5</span> · invented a <code>keys.py</code> change</td></tr>
+          <tr><td>Structured diagnosis</td><td><span class="sc">2/5</span> · reversed the mismatch</td><td><span class="sc">1/5</span> · blamed the patch for "breaking" the test it was meant to fix</td></tr>
+          <tr><td>+ AI review</td><td>Pointed out the reversal, but its supporting citation failed validation: unresolved</td><td>Returned invalid JSON: all 26 fields unreviewed</td></tr>
+        </tbody>
+      </table>
+      <div class="note">Two cases, one trial per workflow. Scores out of 5 are <b>AI-assisted</b> (Claude) and not yet checked by a person.</div>
+    </section>
+
+    <section class="scope">
+      <p>A separate guided manual walkthrough of a different case (Ansible) took about 11&nbsp;min 42&nbsp;s.</p>
+      <p><b>Not established:</b> the proposed 30% time saving, or a comparison with the strongest existing system.</p>
+    </section>
+
+    <section class="demo">
+      <h2>Try the 2-minute demo</h2>
+      <div class="cmd">python3 -m agent_diagnosis demo</div>
+      <p>Offline, synthetic data. See one citation match, one rejected for abbreviating, and one exact quote attached to a wrong claim.</p>
+    </section>
+  </div>
+</main>
+
+<footer>Line numbers refer to the case's evidence files (trace, patch, stdout.log). Full results and error-by-error citations: docs/PILOT_RESULTS.md. Diagnosis model: course API <span class="mono">expert</span>. Agent under diagnosis: Qwen3.6-35B-A3B.</footer>
+</body>
+</html>
