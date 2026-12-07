@@ -9,6 +9,9 @@ from .indexer import SUPPORTED_SUFFIXES, IndexBuildError, build_index, write_ind
 from .config import (ENV_MAX_OUTPUT_TOKENS, ENV_MAX_PROMPT_CHARS, ENV_MODEL, ENV_MODEL_FALLBACK,
                      ENV_REQUEST_BUDGET, load_config)
 from .diagnose import run_diagnose
+from .direct import run_direct
+from .preflight import PreflightInputError, run_preflight
+from .indexer import write_json_atomic
 from .review import run_review
 from .verifier import VerifyInputError, check_output_path, verify_files, write_report
 
@@ -19,7 +22,7 @@ EXIT_USAGE = 2
 
 def _cmd_index(args: argparse.Namespace) -> int:
     try:
-        index = build_index(args.incident_dir)
+        index = build_index(args.incident_dir, include=args.include)
         out = write_index(index, args.output, args.incident_dir)
     except IndexBuildError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -81,6 +84,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("incident_dir", help="directory containing the incident's evidence")
     p.add_argument("--output", "-o", required=True, help="path of the JSON index to write")
+    p.add_argument("--include", action="append", metavar="RELPATH",
+                   help="index only this file (relative to incident_dir); repeat for each "
+                        "file. Use it to take one case from a shared directory without "
+                        "copying: other files there are neither read nor listed")
     p.set_defaults(func=_cmd_index)
 
     v = sub.add_parser(
@@ -124,11 +131,73 @@ def build_parser() -> argparse.ArgumentParser:
             "failures, 2 rejected before sending, 3 unusable response, 4 API request failed."
         ),
     )
+    t = sub.add_parser(
+        "direct",
+        help="direct-model baseline: the same evidence with a short plain request",
+        description=(
+            "Send the same rendered evidence as 'diagnose' with a short plain request and save "
+            "the answer verbatim to answer.md (not displayed). No schema or citation checks: "
+            "answers are scored with the evaluation rubric. --dry-run makes no network "
+            "request. Exit codes: 0 answer saved (or dry run), 2 rejected before sending, "
+            "3 unusable or cut-off response, 4 API request failed."
+        ),
+    )
+    t.add_argument("index", help="index JSON written by the 'index' command")
+    _add_request_options(t)
+    t.set_defaults(func=_cmd_direct)
+
     r.add_argument("index", help="index JSON the diagnosis was generated from")
     r.add_argument("diagnosis_dir", help="output directory of a diagnose run (read only)")
     _add_request_options(r)
     r.set_defaults(func=_cmd_review)
+    f = sub.add_parser(
+        "preflight",
+        help="offline check that a prepared request contains only the case evidence",
+        description=(
+            "Check a dry-run request.json against its index: exactly the indexed files, "
+            "verbatim evidence, no forbidden strings outside the evidence, no lines from "
+            "protected files (notes, reference answers), and no API key. No network access. "
+            "Exit codes: 0 all checks passed, 1 a check failed, 2 unusable input."
+        ),
+    )
+    f.add_argument("request", help="request.json from a dry run")
+    f.add_argument("index", help="index JSON the request was built from")
+    f.add_argument("--forbid-string", action="append", default=[], metavar="TEXT",
+                   help="text that must not appear outside the evidence (repeatable)")
+    f.add_argument("--forbid-strings-file", metavar="PATH",
+                   help="JSON list of forbidden strings")
+    f.add_argument("--forbid-file", action="append", default=[], metavar="PATH",
+                   help="file whose lines must not appear in the request (repeatable)")
+    f.add_argument("--output", "-o", required=True, help="path of the JSON report to write")
+    f.set_defaults(func=_cmd_preflight)
     return parser
+
+
+def _cmd_preflight(args: argparse.Namespace) -> int:
+    strings = list(args.forbid_string)
+    try:
+        if args.forbid_strings_file:
+            import json
+            with open(args.forbid_strings_file, encoding="utf-8") as fh:
+                extra = json.load(fh)
+            if not isinstance(extra, list) or not all(isinstance(x, str) for x in extra):
+                raise PreflightInputError("--forbid-strings-file must hold a JSON list of strings")
+            strings += extra
+        report = run_preflight(args.request, args.index, forbid_strings=strings,
+                               forbid_files=args.forbid_file)
+    except (PreflightInputError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_USAGE
+    write_json_atomic(report, args.output)
+    for name, c in report["checks"].items():
+        print(f"{'ok  ' if c['ok'] else 'FAIL'} {name}")
+    fs = report["checks"]["forbidden_strings"]
+    for h in fs["hits"]:
+        print(f"  outside evidence: {h['string']!r} x{h['occurrences_outside_evidence']}")
+    for n in fs["in_case_evidence"]:
+        print(f"  note: {n['string']!r} occurs {n['occurrences_in_case_evidence']}x inside the case's own files")
+    print(f"preflight {'passed' if report['ok'] else 'FAILED'} -> {args.output}")
+    return 0 if report["ok"] else 1
 
 
 def _add_request_options(p: argparse.ArgumentParser) -> None:
@@ -155,6 +224,11 @@ def _config_from_args(args: argparse.Namespace):
 def _cmd_diagnose(args: argparse.Namespace) -> int:
     return run_diagnose(args.index, args.output_dir, dry_run=args.dry_run,
                         config=_config_from_args(args), overwrite=args.overwrite)
+
+
+def _cmd_direct(args: argparse.Namespace) -> int:
+    return run_direct(args.index, args.output_dir, dry_run=args.dry_run,
+                      config=_config_from_args(args), overwrite=args.overwrite)
 
 
 def _cmd_review(args: argparse.Namespace) -> int:

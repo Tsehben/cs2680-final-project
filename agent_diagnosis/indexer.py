@@ -132,8 +132,41 @@ def index_file(root: Path, rel: str, full: Path) -> tuple[dict | None, dict | No
     }, None
 
 
-def build_index(incident_dir: str | os.PathLike) -> dict:
-    """Index every supported, regular, non-symlinked file under incident_dir."""
+def _selected(root: Path, include: list[str]):
+    """Yield (rel, full, kind) for explicitly named files only, in the given order.
+
+    Each name must be a relative path to an existing regular file under root.
+    Nothing else under root is visited, so unselected files are never read or
+    listed. Problems raise IndexBuildError instead of being skipped, because a
+    named file that cannot be used means the selection is wrong.
+    """
+    seen = set()
+    for raw in include:
+        rel_path = Path(raw)
+        if rel_path.is_absolute() or ".." in rel_path.parts or not raw.strip():
+            raise IndexBuildError(f"--include path must be relative and inside the root: {raw}")
+        rel = rel_path.as_posix()
+        if rel in seen:
+            raise IndexBuildError(f"--include path given twice: {rel}")
+        seen.add(rel)
+        full = root / rel_path
+        # Refuse a symlink anywhere along the path, not just at the final component.
+        cur = root
+        for part in rel_path.parts:
+            cur = cur / part
+            if cur.is_symlink():
+                raise IndexBuildError(f"--include path goes through a symbolic link: {rel}")
+        if not full.is_file():
+            raise IndexBuildError(f"--include path is not an existing regular file: {rel}")
+        yield rel, full, "file"
+
+
+def build_index(incident_dir: str | os.PathLike, include: list[str] | None = None) -> dict:
+    """Index every supported, regular, non-symlinked file under incident_dir.
+
+    With ``include``, index only those relative paths (a case drawn from a
+    shared directory). Unselected files are neither read nor listed.
+    """
     root = Path(incident_dir)
     if root.is_symlink():
         raise IndexBuildError(f"incident directory is a symbolic link: {root}")
@@ -142,7 +175,8 @@ def build_index(incident_dir: str | os.PathLike) -> dict:
     root_real = root.resolve()
 
     files, skipped, errors = [], [], []
-    for rel, full, kind in _walk(root):
+    entries = _walk(root) if include is None else _selected(root, include)
+    for rel, full, kind in entries:
         if kind == "symlink":
             skipped.append({"path": rel, "reason": "symbolic link"})
             continue
@@ -150,6 +184,8 @@ def build_index(incident_dir: str | os.PathLike) -> dict:
             skipped.append({"path": rel, "reason": "not a regular file"})
             continue
         if full.suffix.lower() not in SUPPORTED_SUFFIXES:
+            if include is not None:
+                raise IndexBuildError(f"--include path has an unsupported file type: {rel}")
             skipped.append({"path": rel, "reason": "unsupported file type"})
             continue
         # Defense in depth: never read anything that resolves outside root.
@@ -162,7 +198,7 @@ def build_index(incident_dir: str | os.PathLike) -> dict:
         else:
             errors.append(error)
 
-    return {
+    index = {
         "schema_version": SCHEMA_VERSION,
         "incident_dir": str(incident_dir),
         "line_splitting": "split on LF only; CR kept in text; 1-based line numbers",
@@ -177,6 +213,14 @@ def build_index(incident_dir: str | os.PathLike) -> dict:
         "skipped": skipped,
         "errors": errors,
     }
+    if include is not None:
+        index["selection"] = {
+            "mode": "include",
+            "paths": [Path(p).as_posix() for p in include],
+            "note": "only these files under incident_dir were read; other files there were "
+                    "not read or listed",
+        }
+    return index
 
 
 def resolved_output_path(output: str | os.PathLike) -> Path:

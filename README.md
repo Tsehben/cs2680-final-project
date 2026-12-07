@@ -18,6 +18,18 @@ python3 -m agent_diagnosis index data/raw/manual-001 --output data/raw/manual-00
 - Files that cannot be read or are not valid UTF-8 are listed under `errors`, with the byte offset and line of any decoding error. The CLI exits with `0` when every file was indexed, `1` when some files failed (the index is still written), and `2` for a missing directory or an output path inside the incident directory.
 - The evidence files are never modified. The index must be written outside the incident directory. `data/raw/` is git-ignored.
 
+**Selecting one case from a shared directory.** Pass `--include <relative path>` once per file to index only those files, read in place:
+
+```sh
+python3 -m agent_diagnosis index ../assignments/assignment2/mytest/results/agent_runs \
+  --include tkem__cachetools-159__final__r1.jsonl --include tkem__cachetools-159__final__r1.diff \
+  --include tkem__cachetools-159__final__r1.verify.log --output data/raw/eval/tkem-cachetools-159/index.json
+```
+
+- Other files in the directory are neither read nor listed, so the prompt never names them.
+- The index records the selection under `selection`, and the prompt says the evidence consists of exactly these files.
+- A named file that is missing, outside the root, reached through a symbolic link, of an unsupported type, or named twice is an error, not a skip.
+
 ### Check citations (quote match)
 
 ```sh
@@ -253,8 +265,40 @@ Exit codes:
 | `3` | The response could not be parsed or validated, or was cut off at `max_tokens`. |
 | `4` | The API request failed. |
 
+### Direct-model baseline
+
+```sh
+python3 -m agent_diagnosis direct data/raw/eval/<case>/index.json --output-dir data/raw/eval/<case>/direct-expert-t1 --dry-run
+```
+
+- Sends the same rendered evidence as `diagnose` with a short plain request covering the rubric topics (`direct_prompt.py`). It uses no schema, citation format, or reasoning rules.
+- Saves the answer verbatim to `answer.md` without printing it.
+- A cut-off answer (`finish_reason` `length`) is kept only in `raw_response.txt`.
+- Shares the ledger, budget, size limit, and output protections with `diagnose` and `review`.
+- Exit codes: `0` answer saved (or dry run), `2` rejected before sending, `3` unusable or cut-off response, `4` API error.
+
+### Preflight a prepared request
+
+```sh
+python3 -m agent_diagnosis preflight <run>/request.json <index.json> \
+  --forbid-strings-file <list.json> --forbid-file data/raw/manual-002-notes.md -o <run>/preflight.json
+```
+
+This is an offline check with no network access. It passes (exit `0`) only if all of the following hold:
+- the files framed in the request are exactly the indexed files;
+- the rendered evidence appears verbatim, once;
+- no forbidden string appears outside the case's own files;
+- no line of a protected file, such as notes or a reference answer, appears;
+- the API key value is absent.
+
+Occurrences inside the case's own files are reported as notes. Exit `1` means a check failed, and `2` means the input is unusable.
+
+See [docs/EVALUATION_PROTOCOL.md](docs/EVALUATION_PROTOCOL.md) for how these commands are used in the evaluation.
+
 ### Run the tests
 
 ```sh
 python3 -m unittest discover -s tests -t . -v
 ```
+
+The tests use synthetic fixtures and fake API clients. They make no network requests.

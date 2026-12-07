@@ -168,6 +168,10 @@ def not_indexed_note(index_data: dict) -> str:
             if isinstance(item, dict) and isinstance(item.get("path"), str):
                 why = item.get("error") or item.get("reason") or kind
                 rows.append(f"- {json.dumps(item['path'], ensure_ascii=False)}: {why}")
+    if not rows and isinstance(index_data.get("selection"), dict):
+        # Include-mode index: the case was selected from a shared directory, so
+        # "every file in the directory" would be false. Name no other files.
+        return "The evidence for this case consists of exactly the files below."
     if not rows:
         return "Every file in the incident directory was indexed."
     return ("These files were present in the incident directory but were not "
